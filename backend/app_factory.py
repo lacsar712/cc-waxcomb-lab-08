@@ -37,38 +37,47 @@ def create_app():
         config.add_route("page_adulterations", "/adulterations.html")
         config.add_route("page_fills", "/fills.html")
         config.add_route("page_labels", "/labels.html")
-        config.add_route("api_list_hives", "/api/hives")
+        config.add_route("api_list_hives", "/api/hives", request_method="GET")
         config.add_route("api_sum_hives", "/api/hives/summary")
-        config.add_route("api_create_hives", "/api/hives")
+        config.add_route("api_create_hives", "/api/hives", request_method="POST")
         config.add_route("api_status_hives", "/api/hives/{item_id}/status")
-        config.add_route("api_list_harvests", "/api/harvests")
+        config.add_route("api_list_harvests", "/api/harvests", request_method="GET")
         config.add_route("api_sum_harvests", "/api/harvests/summary")
-        config.add_route("api_create_harvests", "/api/harvests")
+        config.add_route("api_create_harvests", "/api/harvests", request_method="POST")
         config.add_route("api_status_harvests", "/api/harvests/{item_id}/status")
-        config.add_route("api_list_combs", "/api/combs")
+        config.add_route("api_list_combs", "/api/combs", request_method="GET")
         config.add_route("api_sum_combs", "/api/combs/summary")
-        config.add_route("api_create_combs", "/api/combs")
+        config.add_route("api_create_combs", "/api/combs", request_method="POST")
         config.add_route("api_status_combs", "/api/combs/{item_id}/status")
-        config.add_route("api_list_extracts", "/api/extracts")
+        config.add_route("api_list_extracts", "/api/extracts", request_method="GET")
         config.add_route("api_sum_extracts", "/api/extracts/summary")
-        config.add_route("api_create_extracts", "/api/extracts")
+        config.add_route("api_create_extracts", "/api/extracts", request_method="POST")
         config.add_route("api_status_extracts", "/api/extracts/{item_id}/status")
-        config.add_route("api_list_moistures", "/api/moistures")
+        config.add_route("api_list_moistures", "/api/moistures", request_method="GET")
         config.add_route("api_sum_moistures", "/api/moistures/summary")
-        config.add_route("api_create_moistures", "/api/moistures")
+        config.add_route("api_create_moistures", "/api/moistures", request_method="POST")
         config.add_route("api_status_moistures", "/api/moistures/{item_id}/status")
-        config.add_route("api_list_adulterations", "/api/adulterations")
+        config.add_route("api_list_adulterations", "/api/adulterations", request_method="GET")
         config.add_route("api_sum_adulterations", "/api/adulterations/summary")
-        config.add_route("api_create_adulterations", "/api/adulterations")
+        config.add_route("api_create_adulterations", "/api/adulterations", request_method="POST")
         config.add_route("api_status_adulterations", "/api/adulterations/{item_id}/status")
-        config.add_route("api_list_fills", "/api/fills")
+        config.add_route("api_list_fills", "/api/fills", request_method="GET")
         config.add_route("api_sum_fills", "/api/fills/summary")
-        config.add_route("api_create_fills", "/api/fills")
+        config.add_route("api_create_fills", "/api/fills", request_method="POST")
         config.add_route("api_status_fills", "/api/fills/{item_id}/status")
-        config.add_route("api_list_labels", "/api/labels")
+        config.add_route("api_list_labels", "/api/labels", request_method="GET")
         config.add_route("api_sum_labels", "/api/labels/summary")
-        config.add_route("api_create_labels", "/api/labels")
+        config.add_route("api_label_drafts", "/api/labels/drafts")
+        config.add_route("api_label_sealed", "/api/labels/sealed")
+        config.add_route("api_label_station", "/api/labels/seal-station")
+        config.add_route("api_label_shadow", "/api/labels/shadow")
+        config.add_route("api_label_contention", "/api/labels/contention")
+        config.add_route("api_label_ledger", "/api/labels/ledger")
+        config.add_route("api_label_side_notes", "/api/labels/side-notes")
+        config.add_route("api_create_labels", "/api/labels", request_method="POST")
+        config.add_route("api_label_detail", "/api/labels/{item_id}")
         config.add_route("api_status_labels", "/api/labels/{item_id}/status")
+        config.add_route("api_seal_label", "/api/labels/{item_id}/seal")
         config.add_static_view("static", path=str(FRONTEND), cache_max_age=3600)
         config.add_renderer("json", JSON(ensure_ascii=False))
 
@@ -108,7 +117,10 @@ def create_app():
 
         def api_snapshot(request):
             require_login(request)
-            return hive_gate.snapshot(request.params.get("shift_no") or "")
+            return hive_gate.snapshot(
+                request.params.get("shift_no") or "",
+                request.params.get("label_id"),
+            )
         config.add_view(api_snapshot, route_name="api_snapshot", request_method="GET", renderer="json")
 
         def api_triage(request):
@@ -392,12 +404,71 @@ def create_app():
             return svc.summarize()
         config.add_view(_sum_labels, route_name="api_sum_labels", request_method="GET", renderer="json")
 
+        def _label_drafts(request):
+            require_login(request)
+            from services import label_svc as svc
+            return {"items": svc.list_drafts(), "queue": svc.draft_queue()}
+        config.add_view(_label_drafts, route_name="api_label_drafts", request_method="GET", renderer="json")
+
+        def _label_sealed(request):
+            require_login(request)
+            from services import label_svc as svc
+            return {"items": svc.list_sealed()}
+        config.add_view(_label_sealed, route_name="api_label_sealed", request_method="GET", renderer="json")
+
+        def _label_station(request):
+            require_login(request)
+            from services import label_svc as svc
+            return svc.seal_station()
+        config.add_view(_label_station, route_name="api_label_station", request_method="GET", renderer="json")
+
+        def _label_shadow(request):
+            require_login(request)
+            from services import label_svc as svc
+            return {"items": svc.shadow_list(request.params.get("fill_no") or None,
+                                              int(request.params["label_id"]) if request.params.get("label_id") else None)}
+        config.add_view(_label_shadow, route_name="api_label_shadow", request_method="GET", renderer="json")
+
+        def _label_contention(request):
+            require_login(request)
+            from services import label_svc as svc
+            return {"items": svc.contention_list(request.params.get("fill_no") or None,
+                                                  int(request.params["label_id"]) if request.params.get("label_id") else None)}
+        config.add_view(_label_contention, route_name="api_label_contention", request_method="GET", renderer="json")
+
+        def _label_ledger(request):
+            require_login(request)
+            from services import label_svc as svc
+            return {"items": svc.ledger_list(request.params.get("fill_no") or None,
+                                              int(request.params["label_id"]) if request.params.get("label_id") else None)}
+        config.add_view(_label_ledger, route_name="api_label_ledger", request_method="GET", renderer="json")
+
+        def _label_side_notes(request):
+            require_login(request)
+            from services import wax_rules
+            return {"notes": wax_rules.seal_side_notes(request.params.get("fill_no") or None)}
+        config.add_view(_label_side_notes, route_name="api_label_side_notes", request_method="GET", renderer="json")
+
+        def _label_detail(request):
+            require_login(request)
+            from services import label_svc as svc
+            item = svc.get_detail(int(request.matchdict["item_id"]))
+            if not item:
+                request.response.status = 404
+                return {"error": "标签不存在"}
+            return {"item": item}
+        config.add_view(_label_detail, route_name="api_label_detail", request_method="GET", renderer="json")
+
         def _create_labels(request):
             u = require_write(request)
             from services import label_svc as svc
+            from services.policy import SealBlocked
             body = request.json_body if isinstance(request.json_body, dict) else {}
             try:
                 item = svc.create_item(body, u["username"])
+            except SealBlocked as e:
+                request.response.status = e.http_status
+                return {"error": str(e), "code": e.code, "block_code": e.code, "reason": e.reason, **e.detail}
             except ValueError as e:
                 request.response.status = 400
                 return {"error": str(e)}
@@ -407,15 +478,35 @@ def create_app():
         def _status_labels(request):
             u = require_write(request)
             from services import label_svc as svc
+            from services.policy import SealBlocked
             item_id = int(request.matchdict["item_id"])
             body = request.json_body if isinstance(request.json_body, dict) else {}
             try:
                 item = svc.update_status(item_id, str(body.get("status") or ""), u["username"])
+            except SealBlocked as e:
+                request.response.status = e.http_status
+                return {"error": str(e), "code": e.code, "block_code": e.code, "reason": e.reason, **e.detail}
             except ValueError as e:
                 request.response.status = 400
                 return {"error": str(e)}
             return {"item": item}
         config.add_view(_status_labels, route_name="api_status_labels", request_method="POST", renderer="json")
+
+        def _seal_label(request):
+            u = require_write(request)
+            from services import label_svc as svc
+            from services.policy import SealBlocked
+            item_id = int(request.matchdict["item_id"])
+            body = request.json_body if isinstance(request.json_body, dict) else {}
+            session = str(body.get("session") or body.get("seat") or body.get("会话") or u["username"])
+            try:
+                item = svc.seal_label(item_id, u["username"], session=session)
+            except SealBlocked as e:
+                request.response.status = e.http_status
+                return {"ok": False, "error": str(e), "code": e.code, "block_code": e.code,
+                        "reason": e.reason, "label_id": item_id, **e.detail}
+            return {"ok": True, "item": item, "code": "SEAL_OK", "block_code": None}
+        config.add_view(_seal_label, route_name="api_seal_label", request_method="POST", renderer="json")
 
 
         def _page_hives(request):

@@ -53,13 +53,55 @@ CREATE TABLE IF NOT EXISTS fill_batch(
 CREATE TABLE IF NOT EXISTS label_seal(
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   label_no TEXT NOT NULL, fill_no TEXT NOT NULL, batch_code TEXT NOT NULL,
-  status TEXT NOT NULL, note TEXT, actor TEXT, created_at TEXT, updated_at TEXT
+  status TEXT NOT NULL, note TEXT, actor TEXT, created_at TEXT, updated_at TEXT,
+  block_code TEXT, block_reason TEXT, blocked_at TEXT, sealed_at TEXT, draft_imprint TEXT
+);
+CREATE TABLE IF NOT EXISTS label_seal_ledger(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ledger_no TEXT UNIQUE NOT NULL,
+  label_id INTEGER NOT NULL, label_no TEXT NOT NULL, fill_no TEXT NOT NULL, shift_no TEXT,
+  track TEXT NOT NULL DEFAULT 'formal',
+  action TEXT NOT NULL, from_status TEXT, to_status TEXT,
+  block_code TEXT, actor TEXT, session TEXT, detail TEXT, created_at TEXT
+);
+CREATE TABLE IF NOT EXISTS label_seal_shadow(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  shadow_no TEXT UNIQUE NOT NULL,
+  label_id INTEGER, label_no TEXT, fill_no TEXT, shift_no TEXT,
+  draft_imprint TEXT, letter_no TEXT,
+  session TEXT, actor TEXT,
+  attempt_status TEXT, block_code TEXT, reason TEXT,
+  track TEXT NOT NULL DEFAULT 'shadow', note TEXT, created_at TEXT
+);
+CREATE TABLE IF NOT EXISTS label_seal_contention(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  contend_no TEXT UNIQUE NOT NULL,
+  label_id INTEGER, label_no TEXT, fill_no TEXT,
+  winner_session TEXT, winner_actor TEXT,
+  loser_session TEXT, loser_actor TEXT,
+  winner_code TEXT, loser_code TEXT, detail TEXT, created_at TEXT
 );
 CREATE TABLE IF NOT EXISTS audit_log(
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   table_name TEXT, row_id INTEGER, action TEXT, detail TEXT, actor TEXT, created_at TEXT
 );
 """
+
+# LB-景洪-03：同窗（同一灌装批）只允许一条正式已封存轨；
+# 条件更新 + 该部分唯一索引共同保证并发抢封绝不叠双份。
+SEAL_SINGLE_TRACK_INDEX = (
+    "CREATE UNIQUE INDEX IF NOT EXISTS ux_label_seal_one_formal_per_fill "
+    "ON label_seal(fill_no) WHERE status='已封存'"
+)
+
+# 旧库平滑补列（列已存在时跳过）。
+LABEL_SEAL_EXTRA_COLUMNS = [
+    ("block_code", "TEXT"),
+    ("block_reason", "TEXT"),
+    ("blocked_at", "TEXT"),
+    ("sealed_at", "TEXT"),
+    ("draft_imprint", "TEXT"),
+]
 
 
 def now_iso() -> str:
@@ -68,14 +110,27 @@ def now_iso() -> str:
 
 def connect() -> sqlite3.Connection:
     DATA.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=8.0)
     conn.row_factory = sqlite3.Row
+    # 双会话并发抢封时让 SQLite 等写锁，而不是立刻 database is locked
+    conn.execute("PRAGMA busy_timeout=8000")
     return conn
 
 
 def ensure_db() -> None:
+    DATA.mkdir(parents=True, exist_ok=True)
     with connect() as conn:
         conn.executescript(SCHEMA)
+        existing = {r["name"] for r in conn.execute("PRAGMA table_info(label_seal)").fetchall()}
+        for col, decl in LABEL_SEAL_EXTRA_COLUMNS:
+            if col not in existing:
+                conn.execute(f"ALTER TABLE label_seal ADD COLUMN {col} {decl}")
+        try:
+            conn.execute(SEAL_SINGLE_TRACK_INDEX)
+        except sqlite3.IntegrityError:
+            # 历史脏数据已存在同 fill 双已封存时，索引建不成；
+            # 服务层原子裁决仍保证新写入单轨，待脏数据清理后索引可补建。
+            pass
         conn.commit()
 
 

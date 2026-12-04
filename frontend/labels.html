@@ -3,49 +3,103 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>蜂巢脾蜜检台 · 标签封存</title>
+  <title>蜂巢脾蜜检台 · 标签封签席（LB-景洪-03）</title>
   <link rel="stylesheet" href="/static/css/waxcomb.css" />
 </head>
 <body class="wax-shell">
   <main class="wax-main">
     <header class="wax-head">
-      <h1>标签封存</h1>
-      <p class="muted">标签封存；草稿不得冒充已封存；已封存禁回改草稿</p>
+      <h1>标签封签席 · 激光封签台前</h1>
+      <p class="muted">标签页锁定草稿态：升封存须先择标签读轨、过封签闸口；拦阻码钉标签条，拒因随标签走；同窗封存单轨，正式轨锁入蜂群切流账册、拒回刷。</p>
       <p id="session-banner" class="muted">加载会话…</p>
     </header>
     <div id="flash-bar" class="flash hidden"></div>
-    <section class="card">
-      <div class="card-head"><h2>蜂场数据</h2><button type="button" id="btn-refresh">刷新</button></div>
-      <div id="data-table"></div>
+
+    <section class="card seal-summary-card">
+      <div class="card-head">
+        <h2>封签台总览</h2>
+        <div class="row">
+          <label class="seat-label">本席会话号
+            <input id="seat-name" type="text" placeholder="例如 封签席-甲" />
+          </label>
+          <button type="button" id="btn-refresh">刷新封签台</button>
+        </div>
+      </div>
+      <div id="seal-summary" class="seal-summary">加载中…</div>
     </section>
+
+    <section class="card" id="draft-queue-card" data-write-only>
+      <div class="card-head">
+        <h2>草稿标签条（封签队列 · 只读草稿态）</h2>
+        <span class="muted">点「升封存」走唯一正式写口；被拦后拦阻码与拒因直接钉在本行</span>
+      </div>
+      <div id="draft-queue" class="seal-rows">加载中…</div>
+    </section>
+
     <section class="card">
-      <h2>本工序写入</h2>
+      <div class="card-head"><h2>标签详情 · 草稿徽核对</h2><span class="muted">点草稿行「详情」核对草稿指纹与裁决灯</span></div>
+      <div id="label-detail" class="label-detail"><p class="muted">尚未选择标签。</p></div>
+    </section>
+
+    <section class="card">
+      <h2>升档前择标签读轨 · 班次联读</h2>
+      <div class="row">
+        <label>采蜜班次号<input id="cross-shift" placeholder="例如 SH-梅林01" value="SH-梅林01" /></label>
+        <button type="button" id="btn-cross">联读并选轨</button>
+      </div>
+      <div id="track-picker" class="track-picker"></div>
+      <div id="track-panel" class="track-panel"></div>
+      <div id="readiness-box" class="muted" style="margin-top:10px"></div>
+      <details class="raw-details"><summary>联读原始快照 JSON</summary><pre id="cross-out" class="mono"></pre></details>
+    </section>
+
+    <section class="card">
+      <h2>新建草稿标签（建档口 · 不得直接写已封存）</h2>
       <form id="action-form" class="grid-form" data-write-only>
-        <label>标签号<input name="label_no" type="text" required /></label>
-        <label>灌装号<input name="fill_no" type="text" required /></label>
-        <label>批次码<input name="batch_code" type="text" required /></label>
-        <label>状态<input name="status" type="text" required /></label>
+        <label>标签号<input name="label_no" type="text" required placeholder="LB-新号" /></label>
+        <label>灌装号<input name="fill_no" type="text" required placeholder="FL-xxxx" /></label>
+        <label>批次码<input name="batch_code" type="text" required placeholder="WX-xxxx" /></label>
+        <label>状态<select name="status"><option value="草稿" selected>草稿（封签席升档）</option></select></label>
         <label>备注<input name="note" type="text" /></label>
-        <button type="submit" data-write-only>提交写入</button>
+        <button type="submit" data-write-btn>建档草稿</button>
       </form>
+      <p class="muted">直接提交「已封存」会被 <code>LABEL_CREATE_SEAL_VIA_STATION</code> 拦阻；正式封存只由上方「升封存」裁决写入。</p>
     </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>正式封存轨册（蜂群切流账册 · 只读 · 拒回刷）</h2>
+        <span class="chip ok">current track = formal</span>
+      </div>
+      <h3 class="sub-title">当前正式已封存标签（升档页改读已封存集合，草稿剔出）</h3>
+      <div id="sealed-register"></div>
+      <h3 class="sub-title">切流账册流水 <code>label_seal_ledger</code></h3>
+      <div id="ledger-table"></div>
+    </section>
+
+    <section class="card side-card">
+      <div class="card-head">
+        <h2>蜜仓蜡规旁证独立账册（双轨分流 · 只读归档）</h2>
+        <span class="chip warn">side track = shadow · 永不并入正式列表</span>
+      </div>
+      <p class="muted">草稿偷封被拦 / 双会话抢封败方的影子沉入旁证账；封存函（LS 函号）改绑旁层草稿印；蜡规旁注按 track/color 分色，败影绝不标绿。</p>
+      <h3 class="sub-title">蜡规旁注 <code>seal_side_notes</code></h3>
+      <div id="side-notes"></div>
+      <h3 class="sub-title">旁证影子账 <code>label_seal_shadow</code></h3>
+      <div id="shadow-table"></div>
+      <h3 class="sub-title">双会话争用痕 <code>label_seal_contention</code></h3>
+      <div id="contention-table"></div>
+    </section>
+
+    <section class="card">
+      <h2>闸口阻断队列（hive_gate triage）</h2>
+      <div id="triage-hint" class="muted">加载中…</div>
+    </section>
+
     <section class="card">
       <h2>工序汇总</h2>
       <pre id="summary-box" class="mono"></pre>
-      <p class="muted">主链：蜂群册 → 采蜜班次 → 巢脾抽检 → 摇蜜落桶 → 水分折射 → 掺假筛查 → 灌装批 → 标签封存</p>
-    </section>
-    <section class="card">
-      <h2>班次联读</h2>
-      <div class="row">
-        <label>采蜜班次号<input id="cross-shift" placeholder="例如 SH-梅林01" /></label>
-        <button type="button" id="btn-cross">联读</button>
-      </div>
-      <pre id="cross-out" class="mono"></pre>
-      <div id="readiness-box" class="muted" style="margin-top:10px"></div>
-    </section>
-    <section class="card">
-      <h2>阻断队列（只读）</h2>
-      <div id="triage-hint" class="muted">加载中…</div>
+      <p class="muted">主链：蜂群册 → 采蜜班次 → 巢脾抽检 → 摇蜜落桶 → 水分折射 → 掺假筛查 → 灌装批 → 标签封签</p>
     </section>
   </main>
   <nav class="wax-bottom" id="wax-bottom"><span class="brand">蜂巢脾蜜检</span><a href="/hives.html">蜂群册</a><a href="/harvests.html">采蜜班次</a><a href="/combs.html">巢脾抽检</a><a href="/extracts.html">摇蜜落桶</a><a href="/moistures.html">水分折射</a><a href="/adulterations.html">掺假筛查</a><a href="/fills.html">灌装批</a><a href="/labels.html" class="active">标签封存</a><button type="button" id="btn-logout">退出</button></nav>
